@@ -43,7 +43,8 @@ The repository is rebuilt from scratch with reprepro on each change and
 signed with the dev key. `state.txt` on the site records what was
 published, so a run that finds nothing new deploys nothing. The run also
 deletes `pre/` Releases, and their tags, once their version is at or
-below the source's newest CI release.
+below the source's newest CI release, or a newer `pre/` Release of the
+source replaces them.
 
 `publish.sh` does all of this and runs locally too; see its header for
 the options and environment overrides. Debian's `gh` has no

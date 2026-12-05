@@ -3,7 +3,7 @@
 #
 # usage: publish.sh [-f] [-p] SITE
 #   -f  build even if the state matches the live site's state.txt
-#   -p  prune pre/ releases at or below their source's CI release
+#   -p  prune superseded pre/ releases
 #
 # Sets changed=true|false in $GITHUB_OUTPUT when that is set. See README.md.
 
@@ -139,7 +139,7 @@ cur='' ci='' bv='' best=''
 while IFS=$tab read -r src v kind repo id tag n; do
 	if [ "$src" != "$cur" ]; then
 		[ -z "$best" ] || printf '%s\n' "$best" >> "$work/win"
-		cur=$src ci='' bv='' best=''
+		cur=$src ci='' bv='' best='' bkind='' bid='' btag=''
 	fi
 	if [ "$kind" = ci ]; then
 		ci=$v
@@ -148,7 +148,11 @@ while IFS=$tab read -r src v kind repo id tag n; do
 		continue
 	fi
 	if [ -z "$best" ] || dpkg --compare-versions "$v" gt "$bv"; then
-		bv=$v best="$src$tab$v$tab$kind$tab$repo$tab$id$tab$tag$tab$n"
+		[ "$bkind" != pre ] || printf '%s\t%s\n' "$bid" "$btag" >> "$work/prune"
+		bv=$v bkind=$kind bid=$id btag=$tag
+		best="$src$tab$v$tab$kind$tab$repo$tab$id$tab$tag$tab$n"
+	elif [ "$kind" = pre ]; then
+		printf '%s\t%s\n' "$id" "$tag" >> "$work/prune"
 	fi
 done < "$work/sorted"
 [ -z "$best" ] || printf '%s\n' "$best" >> "$work/win"
