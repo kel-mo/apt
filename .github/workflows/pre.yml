@@ -16,6 +16,10 @@ on:
       prepare:
         description: shell run in the source before the build (linux-aptosid fetches its orig here; see README)
         default: ''
+      i386:
+        description: build the i386 binaries too; false opts out
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -69,6 +73,7 @@ jobs:
       ref: ${{ needs.version.outputs.sha }}
       version: ${{ needs.version.outputs.version }}
       prepare: ${{ inputs.prepare }}
+      i386: ${{ inputs.i386 }}
 
   release:
     needs: [version, build]
