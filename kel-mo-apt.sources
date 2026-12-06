@@ -2,7 +2,7 @@ Types: deb deb-src
 URIs: https://kel-mo.github.io/apt/
 Suites: sid
 Components: main
-Architectures: amd64 arm64
+Architectures: amd64 arm64 i386
 Signed-By:
  -----BEGIN PGP PUBLIC KEY BLOCK-----
  .

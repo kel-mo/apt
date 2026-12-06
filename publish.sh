@@ -188,7 +188,7 @@ cat > "$db/conf/distributions" << EOF
 Origin: kel-mo
 Label: kel-mo/apt
 Codename: sid
-Architectures: amd64 arm64 source
+Architectures: amd64 arm64 i386 source
 Components: main
 Description: aptosid development builds, not the official aptosid repo
 DscIndices: Sources Release . .gz

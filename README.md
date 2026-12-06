@@ -15,8 +15,8 @@ Put the source file in place and update:
         https://kel-mo.github.io/apt/kel-mo-apt.sources
     sudo apt update
 
-There is one suite, `sid`, with the component `main` for amd64 and
-arm64, plus sources. The repository's public key is embedded in the
+There is one suite, `sid`, with the component `main` for amd64, arm64
+and i386, plus sources. The repository's public key is embedded in the
 file's `Signed-By` field, so apt trusts that key for this repository
 only, and no keyring package is needed.
 
