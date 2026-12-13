@@ -20,6 +20,10 @@ on:
         description: build the i386 binaries too; false opts out
         type: boolean
         default: true
+      release:
+        description: release and publish the build; false only builds and tests it
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -77,6 +81,7 @@ jobs:
 
   release:
     needs: [version, build]
+    if: inputs.release
     runs-on: ubuntu-26.04
     permissions:
       contents: write

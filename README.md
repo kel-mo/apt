@@ -83,6 +83,9 @@ plymouth carries an NMU on kel-mo/plymouth's `kelmo` branch:
 Its version comes out as `V+pre…`, so Debian's next upload replaces it:
 rebase the branch onto that upload and update `prepare/plymouth`.
 
+`-f release=false` only builds and tests: nothing is released or
+published, so a trial branch never reaches the repository.
+
 ## The signing key
 
     pub   ed25519 2026-10-07 [SC] [expires: 2028-10-06]
