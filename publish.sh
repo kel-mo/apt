@@ -11,6 +11,12 @@ set -eu
 
 # pinned to the v1 tag; the pilot was kel-mo/apt/.github/workflows/deb.yml
 SIGNER=${SIGNER:-fullstory/ci/.github/workflows/deb.yml@refs/tags/v1}
+# the commits v1 may have been at; see README.md
+SIGNER_COMMITS=${SIGNER_COMMITS:-'
+14a9b279bb1a01623f7b7d34502c17b808b3bd92
+d8cb84ce7795373157f5758ef2a66604dadba9bd
+ffdda25f6ed8963e007da641d1b338eed711044f
+'}
 # holds the pre/ releases; empty skips them
 SELF=${SELF-kel-mo/apt}
 URL=${URL:-https://kel-mo.github.io/apt}
@@ -52,11 +58,20 @@ files() {
 		{ on = 0 }' "$1"
 }
 
-# file $2 carries a provenance attestation from $SIGNER for repo $1
+# commit of the signer workflow in the bundle $1
+signer_commit() {
+	jq -r '.verificationMaterial | .certificate // .x509CertificateChain.certificates[0] | .rawBytes' "$1" |
+		base64 -d | openssl x509 -inform der -noout -text |
+		grep -A 1 -F '1.3.6.1.4.1.57264.1.10:' | grep -oE '[0-9a-f]{40}$'
+}
+
+# file $2 carries a provenance attestation from $SIGNER at one of $SIGNER_COMMITS for repo $1
 verify() {
 	if [ -n "$gh_attest" ]; then
-		gh attestation verify "$2" --repo "$1" --signer-workflow "$SIGNER" \
-			--deny-self-hosted-runners < /dev/null > "$work/err" 2>&1 && return
+		for c in $SIGNER_COMMITS; do
+			gh attestation verify "$2" --repo "$1" --signer-workflow "$SIGNER" --signer-digest "$c" \
+				--deny-self-hosted-runners < /dev/null > "$work/err" 2>&1 && return
+		done
 	else
 		# Debian's gh has no attestation command; same checks via cosign
 		set -- "$1" "$2" "$(sha256sum < "$2" | cut -d' ' -f1)"
@@ -69,7 +84,10 @@ verify() {
 					--certificate-oidc-issuer "$ISSUER" \
 					--certificate-identity-regexp "$san" \
 					--certificate-github-workflow-repository "$1" \
-					"$2" < /dev/null > "$work/err" 2>&1 && return
+					"$2" < /dev/null > "$work/err" 2>&1 || continue
+				c=$(signer_commit "$work/bundle.json") || c=unknown
+				printf '%s\n' "$SIGNER_COMMITS" | grep -qxF "$c" && return
+				echo "$SIGNER was at $c, not in SIGNER_COMMITS" > "$work/err"
 			done < "$work/bundles"
 		fi
 	fi
@@ -206,7 +224,7 @@ while IFS=$tab read -r src v kind repo id tag n; do
 		gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$aid" < /dev/null > "$dl/$name"
 	done < "$work/assets"
 	for f in "$dl"/*; do
-		verify "$repo" "$f" || die "$repo $tag: ${f##*/}: no attestation by $SIGNER"
+		verify "$repo" "$f" || die "$repo $tag: ${f##*/}: no attestation by $SIGNER at a known commit"
 	done
 	# by digest: GitHub renames assets with ~ and other odd characters
 	(cd "$dl" && sha256sum -- *) > "$work/sums"

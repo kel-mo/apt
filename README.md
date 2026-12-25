@@ -107,5 +107,10 @@ copy stops working on the expiry date even if the key was extended.
 
 Builds come from `fullstory/ci`'s reusable `deb.yml`, pinned at `v1`.
 `publish.sh` trusts attestations signed by that workflow at that tag,
-for CI releases and for this repository's own pre-releases alike. It
-was piloted here as `.github/workflows/deb.yml` before it moved.
+for CI releases and for this repository's own pre-releases alike, and
+only from the commits in `SIGNER_COMMITS`, so moving the tag is not
+enough to get a build published. It was piloted here as
+`.github/workflows/deb.yml` before it moved.
+
+To move `v1`, first add its new commit to `SIGNER_COMMITS` and push. A
+commit can go once no served Release was built with it.
