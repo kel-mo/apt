@@ -13,6 +13,7 @@ set -eu
 SIGNER=${SIGNER:-fullstory/ci/.github/workflows/deb.yml@refs/tags/v1}
 # the commits v1 may have been at; see README.md
 SIGNER_COMMITS=${SIGNER_COMMITS:-'
+3b6a68ae6eb4b9b1e6fb498818a75201ed90f7d7
 14a9b279bb1a01623f7b7d34502c17b808b3bd92
 d8cb84ce7795373157f5758ef2a66604dadba9bd
 ffdda25f6ed8963e007da641d1b338eed711044f
