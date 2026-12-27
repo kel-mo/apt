@@ -1,0 +1,4 @@
+apt-get install -y --no-install-recommends wget
+wget -nv -O ../conky_1.24.2+dfsg.orig.tar.xz \
+  https://deb.debian.org/debian/pool/main/c/conky/conky_1.24.2+dfsg.orig.tar.xz
+echo "aa8d7a1c8d1d27875b654e049bc03dbba9c73ba778d1c1628d37bae183f34936  ../conky_1.24.2+dfsg.orig.tar.xz" | sha256sum -c
