@@ -1,0 +1,4 @@
+apt-get install -y --no-install-recommends wget
+wget -nv -O ../budgie-session_1.0.1.orig.tar.xz \
+  https://deb.debian.org/debian/pool/main/b/budgie-session/budgie-session_1.0.1.orig.tar.xz
+echo "e6d0bf94979af5ab8aa478fd99fcd38bff51616ecdee4b36e5c9ddcb4af8f604  ../budgie-session_1.0.1.orig.tar.xz" | sha256sum -c
