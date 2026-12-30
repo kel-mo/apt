@@ -18,6 +18,8 @@ SIGNER_COMMITS=${SIGNER_COMMITS:-'
 d8cb84ce7795373157f5758ef2a66604dadba9bd
 ffdda25f6ed8963e007da641d1b338eed711044f
 '}
+# the GitHub accounts whose builds are published
+RELEASERS=${RELEASERS:-pkgadd kel-mo}
 # holds the pre/ releases; empty skips them
 SELF=${SELF-kel-mo/apt}
 URL=${URL:-https://kel-mo.github.io/apt}
@@ -59,25 +61,77 @@ files() {
 		{ on = 0 }' "$1"
 }
 
-# commit of the signer workflow in the bundle $1
-signer_commit() {
+# certificate of the bundle $1, as text
+certificate() {
 	jq -r '.verificationMaterial | .certificate // .x509CertificateChain.certificates[0] | .rawBytes' "$1" |
-		base64 -d | openssl x509 -inform der -noout -text |
-		grep -A 1 -F '1.3.6.1.4.1.57264.1.10:' | grep -oE '[0-9a-f]{40}$'
+		base64 -d | openssl x509 -inform der -noout -text
 }
 
-# file $2 carries a provenance attestation from $SIGNER at one of $SIGNER_COMMITS for repo $1
+# commit of the signer workflow in the bundle $1
+signer_commit() {
+	certificate "$1" | grep -A 1 -F '1.3.6.1.4.1.57264.1.10:' | grep -oE '[0-9a-f]{40}$'
+}
+
+# id and attempt of each workflow run named on stdin
+runs() {
+	sed -n 's|.*/actions/runs/\([0-9]*\)/attempts/\([0-9]*\).*|\1 \2|p' | sort -u
+}
+
+# keep the first reason a file is refused for
+because() {
+	[ -s "$work/err" ] || printf '%s\n' "$*" > "$work/err"
+}
+
+# attempt $3 of run $2 in repo $1 was started by $RELEASERS, by hand or by
+# pushing release tag $4, which is still at that commit: an attempt builds
+# whatever the tag names at that moment. GitHub forgets old runs, so runs.txt
+# on the site keeps the ones found good
+started() {
+	if ! grep -qxF "$1 $2 $3" "$work/runs"; then
+		run=$(gh api "repos/$1/actions/runs/$2/attempts/$3" \
+			--jq '"\(.actor.login) \(.triggering_actor.login) \(.event) \(.head_sha) \(.head_branch)"' \
+			< /dev/null 2> "$work/why") || { because "run $2 attempt $3: $(cat "$work/why")"; return 1; }
+		read -r actor again event sha branch << EOF
+$run
+EOF
+		for w in "$actor" "$again"; do
+			case " $RELEASERS " in
+			*" $w "*) ;;
+			*) because "run $2 was started by $w, not in RELEASERS"; return 1 ;;
+			esac
+		done
+		case $event in
+		workflow_dispatch) ;;
+		push)
+			at=$(gh api "repos/$1/commits/$(printf 'refs/tags/%s' "$4" | sed 's|%|%25|g; s|/|%2F|g')" \
+				--jq .sha < /dev/null 2> "$work/why") || { because "tag $4: $(cat "$work/why")"; return 1; }
+			if [ "$branch $sha" != "$4 $at" ]; then
+				because "run $2 was for $branch at $sha, $4 is at $at"
+				return 1
+			fi ;;
+		*) because "run $2 was started by a $event event"; return 1 ;;
+		esac
+		echo "$1 $2 $3" >> "$work/runs"
+	fi
+	echo "$1 $2 $3" >> "$work/used"
+}
+
+# file $2 of release tag $3 carries a provenance attestation from $SIGNER at one of
+# $SIGNER_COMMITS for repo $1, made in a run that started() accepts
 verify() {
 	if [ -n "$gh_attest" ]; then
 		for c in $SIGNER_COMMITS; do
 			gh attestation verify "$2" --repo "$1" --signer-workflow "$SIGNER" --signer-digest "$c" \
-				--deny-self-hosted-runners < /dev/null > "$work/err" 2>&1 && return
+				--deny-self-hosted-runners --format json < /dev/null > "$work/att" 2> "$work/why" || continue
+			jq -r '.[].verificationResult.signature.certificate.runInvocationURI' "$work/att" | runs > "$work/from"
+			while read -r rid try; do
+				started "$1" "$rid" "$try" "$3" && return
+			done < "$work/from"
 		done
 	else
-		# Debian's gh has no attestation command; same checks via cosign
-		set -- "$1" "$2" "$(sha256sum < "$2" | cut -d' ' -f1)"
-		if gh api "repos/$1/attestations/sha256:$3" \
-			--jq '.attestations[].bundle' < /dev/null > "$work/bundles" 2> "$work/err"; then
+		# the same checks for a gh without the attestation command
+		if gh api "repos/$1/attestations/sha256:$(sha256sum < "$2" | cut -d' ' -f1)" \
+			--jq '.attestations[].bundle' < /dev/null > "$work/bundles" 2> "$work/why"; then
 			while read -r b; do
 				printf '%s\n' "$b" > "$work/bundle.json"
 				cosign verify-blob-attestation --bundle "$work/bundle.json" \
@@ -85,13 +139,20 @@ verify() {
 					--certificate-oidc-issuer "$ISSUER" \
 					--certificate-identity-regexp "$san" \
 					--certificate-github-workflow-repository "$1" \
-					"$2" < /dev/null > "$work/err" 2>&1 || continue
+					"$2" < /dev/null > "$work/why" 2>&1 || continue
 				c=$(signer_commit "$work/bundle.json") || c=unknown
-				printf '%s\n' "$SIGNER_COMMITS" | grep -qxF "$c" && return
-				echo "$SIGNER was at $c, not in SIGNER_COMMITS" > "$work/err"
+				if ! printf '%s\n' "$SIGNER_COMMITS" | grep -qxF "$c"; then
+					because "$SIGNER was at $c, not in SIGNER_COMMITS"
+					continue
+				fi
+				certificate "$work/bundle.json" | grep -A 1 -F '1.3.6.1.4.1.57264.1.21:' | runs > "$work/from"
+				while read -r rid try; do
+					started "$1" "$rid" "$try" "$3" && return
+				done < "$work/from"
 			done < "$work/bundles"
 		fi
 	fi
+	because "$(cat "$work/why")"
 	cat "$work/err" >&2
 	return 1
 }
@@ -200,6 +261,9 @@ if [ -z "$force" ] && cmp -s "$work/state" "$work/live"; then
 	exit 0
 fi
 
+curl -fsSL "$URL/runs.txt?t=$(date +%s)" -o "$work/runs" 2> /dev/null || : > "$work/runs"
+: > "$work/used"
+
 db=$work/db
 out=$work/site
 mkdir -p "$db/conf" "$out"
@@ -225,7 +289,8 @@ while IFS=$tab read -r src v kind repo id tag n; do
 		gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$aid" < /dev/null > "$dl/$name"
 	done < "$work/assets"
 	for f in "$dl"/*; do
-		verify "$repo" "$f" || die "$repo $tag: ${f##*/}: no attestation by $SIGNER at a known commit"
+		: > "$work/err"
+		verify "$repo" "$f" "$tag" || die "$repo $tag: ${f##*/}: no attestation by $SIGNER at a known commit, from a run it may publish"
 	done
 	# by digest: GitHub renames assets with ~ and other odd characters
 	(cd "$dl" && sha256sum -- *) > "$work/sums"
@@ -253,6 +318,7 @@ reprepro --basedir "$db" --outdir "$out" export sid
 cp "$here/kel-mo-apt.asc" "$here/kel-mo-apt.sources" "$out/"
 : > "$out/.nojekyll"
 cp "$work/state" "$out/state.txt"
+sort -u "$work/used" > "$out/runs.txt"
 mv "$out" "$site"
 output true
 echo "publish: built $site"

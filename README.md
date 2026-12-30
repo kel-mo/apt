@@ -25,9 +25,10 @@ a repository decides what apt installs as root on your machine. Here
 that is the dev key below, which lives in this repository's Actions
 secrets and signs whatever the publish run picks up. So in practice the
 people you trust are those who can change or run this repository's
-workflows, and those who can push a `debian/*` tag to any repository in
-`repos.txt`. Use it on machines you test on, not on ones
-you depend on.
+workflows, the accounts in `RELEASERS` at the top of `publish.sh`, whose
+builds it publishes, and those who can push to a repository in
+`repos.txt`, as a release contains what they pushed before it. Use it on
+machines you test on, not on ones you depend on.
 
 ## What it serves
 
@@ -35,8 +36,11 @@ you depend on.
 the newest `debian/*` Release of each repository in `repos.txt`, plus
 this repository's own `pre/*` Releases. Every file must carry a GitHub
 build provenance attestation made by the signer workflow named at the
-top of `publish.sh`, for the repository the Release belongs to; one that
-does not fails the run and nothing is deployed.
+top of `publish.sh`, for the repository the Release belongs to, and the
+build must have been started by an account in `RELEASERS`, by hand or by
+pushing the Release's tag, which must still be at that commit; one that
+does not fails the run and nothing is deployed. GitHub forgets old runs,
+so `runs.txt` on the site keeps the ones that passed.
 
 For each source the highest version wins, and the CI build wins a tie.
 The repository is rebuilt from scratch with reprepro on each change and
@@ -47,9 +51,8 @@ below the source's newest CI release, or a newer `pre/` Release of the
 source replaces them.
 
 `publish.sh` does all of this and runs locally too; see its header for
-the options and environment overrides. Debian's `gh` has no
-`attestation` command, so there it checks the attestations with cosign
-instead.
+the options and environment overrides. With a `gh` that has no
+`attestation` command it checks the attestations with cosign instead.
 
 ## Versions
 

@@ -26,6 +26,8 @@ jobs:
       # pruning deletes releases and tags
       contents: write
       attestations: read
+      # who started a build
+      actions: read
     outputs:
       changed: ${{ steps.publish.outputs.changed }}
     steps:
