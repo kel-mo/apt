@@ -1,0 +1,6 @@
+apt-get install -y --no-install-recommends wget
+wget -nv -O ../stubble_15.orig.tar.gz \
+  https://deb.debian.org/debian/pool/main/s/stubble/stubble_15.orig.tar.gz
+echo "0e4a150123517c69dc276903ae2724480a59413f1a3822c9b85d8b17ab8c6b01  ../stubble_15.orig.tar.gz" | sha256sum -c
+# stubble-efi is Multi-Arch: same, so its changelog has to be the same on every architecture
+sed -i "0,/^ -- /s/^\( -- .*>  \).*/\1$(date -Ru -d "@$(git log -1 --format=%ct)")/" debian/changelog
